@@ -12,3 +12,4 @@ prophet
 streamlit
 ipykernel
 nbformat
+kaleido
