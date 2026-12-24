@@ -2,7 +2,7 @@
 
 **Turning sales data into store-level inventory decisions: what to stock, how much, and when to reorder.**
 
-**Live demo:** _coming soon_ | Built on Walmart's M5 sales data (store CA_1, 3,049 products, 5 years of daily sales)
+**Live demo:** [sameer-inventory-optimizer.streamlit.app](https://sameer-inventory-optimizer.streamlit.app) | Built on Walmart's M5 sales data (store CA_1, 3,049 products, 5 years of daily sales)
 
 ![Dashboard overview](assets/overview.png)
 
