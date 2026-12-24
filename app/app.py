@@ -4,6 +4,7 @@ import numpy as np
 import plotly.express as px
 from scipy.stats import norm
 from pathlib import Path
+from simulation import build_arrays, evaluate, smart_targets, rule_targets
 
 DATA = Path(__file__).parent / "data"
 PROTECTION_WEEKS = 2   # review period (1 wk) + lead time (1 wk)
@@ -23,13 +24,16 @@ def load_data():
         "history": pd.read_parquet(DATA / "weekly_history.parquet"),
     }
 
+@st.cache_data
+def get_arrays(test, policy):
+    return build_arrays(test, policy)
 
 d = load_data()
 
-st.title("📦 Demand Forecasting & Inventory Optimizer")
+st.title("Demand Forecasting & Inventory Optimizer")
 st.caption("Walmart M5 data · Store CA_1 · 3,047 products · 8-week simulation")
 
-tab1, tab2, tab3, tab4 = st.tabs(["📊 Overview", "🧩 Segmentation", "🔍 Product Explorer", "🎛️ What-if Simulator"])
+tab1, tab2, tab3, tab4 = st.tabs(["Overview", "Segmentation", "Product Explorer", "What-if Simulator"])
 
 # ======================= TAB 1: OVERVIEW =======================
 with tab1:
@@ -160,4 +164,53 @@ with tab3:
 
 # ======================= TAB 4: WHAT-IF SIMULATOR =======================
 with tab4:
-    st.info("Coming next: interactive what-if simulator")
+    st.subheader("What-if simulator")
+    st.caption("Replays the 8 test weeks for all products with your settings. Every change re-runs the simulation.")
+
+    arrays = get_arrays(d["test"], d["policy"])
+
+    st.markdown("**Smart policy: target service level by ABC class**")
+    c1, c2, c3 = st.columns(3)
+    sl_a = c1.slider("A-items (%)", 80.0, 99.5, 98.0, 0.5)
+    sl_b = c2.slider("B-items (%)", 80.0, 99.5, 95.0, 0.5)
+    sl_c = c3.slider("C-items (%)", 80.0, 99.5, 90.0, 0.5)
+
+    st.markdown("**Comparison: rule of thumb**")
+    r1, r2, r3 = st.columns(3)
+    rot = r1.slider("Weeks of cover for every product", 2.0, 5.0, 3.0, 0.5)
+
+    smart, smart_abc = evaluate(arrays, *smart_targets(arrays, {"A": sl_a / 100, "B": sl_b / 100, "C": sl_c / 100}))
+    rule, rule_abc = evaluate(arrays, *rule_targets(arrays, rot))
+
+    st.divider()
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Fill rate", f"{smart['Fill rate']:.1%}",
+              f"{(smart['Fill rate'] - rule['Fill rate']) * 100:+.1f} pts vs rule")
+    m2.metric("Stockout weeks", f"{smart['Stockout weeks']:.1%}",
+              f"{smart['Stockout weeks'] / rule['Stockout weeks'] - 1:+.0%} vs rule", delta_color="inverse")
+    m3.metric("Avg inventory", f"${smart['Avg inventory ($)']:,.0f}",
+              f"{smart['Avg inventory ($)'] / rule['Avg inventory ($)'] - 1:+.0%} vs rule", delta_color="inverse")
+    m4.metric("Total cost (8 wks)", f"${smart['Total cost ($)']:,.0f}",
+              f"{smart['Total cost ($)'] / rule['Total cost ($)'] - 1:+.0%} vs rule", delta_color="inverse")
+
+    annual_saving = (rule["Total cost ($)"] - smart["Total cost ($)"]) * 52 / 8
+    if annual_saving > 0:
+        st.success(f"With these settings, the smart policy saves about **${annual_saving:,.0f} a year** "
+                   f"for this one store (holding cost + lost margin).")
+    else:
+        st.warning(f"With these settings, the smart policy costs about **${-annual_saving:,.0f} a year more** "
+                   f"than the rule of thumb. Try lowering service levels for C-items.")
+
+    col1, col2 = st.columns(2)
+    abc_df = pd.DataFrame({"Smart policy": smart_abc, f"Rule of thumb ({rot:g} wks)": rule_abc})
+    abc_long = abc_df.reset_index().melt(id_vars="index", var_name="Policy", value_name="Fill rate")
+    fig = px.bar(abc_long, x="index", y="Fill rate", color="Policy", barmode="group",
+                 title="Fill rate by ABC class", labels={"index": "ABC class"})
+    fig.update_layout(yaxis_tickformat=".0%", yaxis_range=[0.6, 1], height=380,
+                      legend=dict(orientation="h", y=-0.2))
+    col1.plotly_chart(fig, use_container_width=True)
+
+    table = pd.DataFrame({"Smart policy": smart, f"Rule of thumb ({rot:g} wks)": rule})
+    col2.markdown("**Detailed comparison (8 weeks)**")
+    col2.dataframe(table.style.format(
+        lambda v: f"{v:.1%}" if v < 1 else f"${v:,.0f}"), use_container_width=True)
