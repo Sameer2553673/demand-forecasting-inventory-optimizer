@@ -10,7 +10,7 @@ DATA = Path(__file__).parent / "data"
 PROTECTION_WEEKS = 2   # review period (1 wk) + lead time (1 wk)
 LEAD_TIME = 1
 
-st.set_page_config(page_title="Inventory Optimizer", page_icon="📦", layout="wide")
+st.set_page_config(page_title="Inventory Optimizer", layout="wide")
 
 
 @st.cache_data
